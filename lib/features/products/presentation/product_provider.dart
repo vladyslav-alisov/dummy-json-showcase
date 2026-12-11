@@ -8,7 +8,7 @@ import '../domain/product_repository.dart';
 
 enum ProductLoadState { loading, loaded, error }
 
-enum ProductPaginationState { idle, loading, error, complete }
+enum ProductPaginationState { idle, loading, error, complete, cancelled }
 
 class ProductProvider extends ChangeNotifier {
   ProductProvider() {
@@ -16,14 +16,17 @@ class ProductProvider extends ChangeNotifier {
   }
 
   static const _pageSize = 20;
+  static const _searchDebounce = Duration(milliseconds: 300);
 
   final _repository = GetIt.instance<ProductRepository>();
   final _productIds = <int>{};
+  Timer? _searchTimer;
   void Function()? _cancelLoad;
   bool _disposed = false;
   bool _isRefreshing = false;
   int _requestVersion = 0;
   int _nextSkip = 0;
+  String _query = '';
 
   ProductLoadState _state = ProductLoadState.loading;
   ProductPaginationState _paginationState = ProductPaginationState.idle;
@@ -32,6 +35,31 @@ class ProductProvider extends ChangeNotifier {
   ProductLoadState get state => _state;
   ProductPaginationState get paginationState => _paginationState;
   List<Product> get products => _products;
+  bool get isSearching => _query.isNotEmpty;
+
+  void updateQuery(String input) {
+    final query = input.trim();
+    if (_disposed || query == _query) return;
+
+    final version = ++_requestVersion;
+    _searchTimer?.cancel();
+    _cancelRequest();
+
+    _query = query;
+    _isRefreshing = false;
+    _nextSkip = 0;
+    _productIds.clear();
+    _products = const [];
+    _state = ProductLoadState.loading;
+    _paginationState = ProductPaginationState.idle;
+
+    _searchTimer = Timer(_searchDebounce, () {
+      if (!_isCurrentRequest(version)) return;
+      _searchTimer = null;
+      unawaited(_loadProducts());
+    });
+    notifyListeners();
+  }
 
   void retry() {
     if (_disposed || _isRefreshing || _state != ProductLoadState.error) return;
@@ -42,16 +70,14 @@ class ProductProvider extends ChangeNotifier {
     if (_disposed ||
         _isRefreshing ||
         _state != ProductLoadState.loaded ||
-        _paginationState != ProductPaginationState.idle) {
+        (_paginationState != ProductPaginationState.idle && _paginationState != ProductPaginationState.cancelled)) {
       return;
     }
     unawaited(_loadProducts());
   }
 
   void retryPagination() {
-    if (_disposed ||
-        _isRefreshing ||
-        _paginationState != ProductPaginationState.error) {
+    if (_disposed || _isRefreshing || _paginationState != ProductPaginationState.error) {
       return;
     }
     unawaited(_loadProducts());
@@ -64,8 +90,13 @@ class ProductProvider extends ChangeNotifier {
     await _loadProducts(refreshing: true);
   }
 
-  bool _isCurrentRequest(int version) =>
-      !_disposed && version == _requestVersion;
+  bool _isCurrentRequest(int version) => !_disposed && version == _requestVersion;
+
+  void _cancelRequest() {
+    final cancel = _cancelLoad;
+    _cancelLoad = null;
+    cancel?.call();
+  }
 
   Future<void> _loadProducts({bool refreshing = false}) async {
     final version = ++_requestVersion;
@@ -74,7 +105,7 @@ class ProductProvider extends ChangeNotifier {
 
     if (refreshing) {
       _isRefreshing = true;
-      _cancelLoad?.call();
+      _cancelRequest();
       if (_paginationState == ProductPaginationState.loading) {
         _paginationState = ProductPaginationState.idle;
       }
@@ -85,7 +116,9 @@ class ProductProvider extends ChangeNotifier {
     }
 
     try {
-      final request = _repository.getProducts(limit: _pageSize, skip: skip);
+      final request = isSearching
+          ? _repository.searchProducts(query: _query, limit: _pageSize, skip: skip)
+          : _repository.getProducts(limit: _pageSize, skip: skip);
       _cancelLoad = request.cancel;
       notifyListeners();
       final page = await request.result;
@@ -101,10 +134,16 @@ class ProductProvider extends ChangeNotifier {
           if (_productIds.add(product.id)) product,
       ]);
       _nextSkip = skip + page.products.length;
-      _paginationState = _nextSkip < page.total
-          ? ProductPaginationState.idle
-          : ProductPaginationState.complete;
+      _paginationState = _nextSkip < page.total ? ProductPaginationState.idle : ProductPaginationState.complete;
       _state = ProductLoadState.loaded;
+    } on ProductRequestCancelled {
+      if (!_isCurrentRequest(version) || refreshing) return;
+      if (isPagination) {
+        _paginationState = ProductPaginationState.cancelled;
+      } else {
+        _state = ProductLoadState.loaded;
+        _paginationState = ProductPaginationState.complete;
+      }
     } on Exception {
       if (!_isCurrentRequest(version)) return;
       if (refreshing) rethrow;
@@ -125,7 +164,8 @@ class ProductProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _cancelLoad?.call();
+    _searchTimer?.cancel();
+    _cancelRequest();
     super.dispose();
   }
 }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../dependencies.dart';
 import '../../auth/presentation/auth_provider.dart';
 import 'product_list_screen/product_list_item.dart';
+import 'product_list_screen/product_search_field.dart';
 import 'product_provider.dart';
 
 class ProductListScreen extends StatelessWidget {
@@ -28,7 +29,7 @@ class _ProductListScreenBody extends StatefulWidget {
 class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
   static const _loadMoreThreshold = 300.0;
 
-  final _scrollController = ScrollController();
+  final _scrollController = ScrollController(keepScrollOffset: false);
 
   @override
   void initState() {
@@ -74,24 +75,38 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
         ],
       ),
       body: SafeArea(
-        child: switch (provider.state) {
-          ProductLoadState.loading => const Center(
-            child: CircularProgressIndicator(
-              semanticsLabel: 'Loading products',
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: ProductSearchField(onChanged: provider.updateQuery),
+                ),
+                Expanded(
+                  child: switch (provider.state) {
+                    ProductLoadState.loading => Center(
+                      child: CircularProgressIndicator(
+                        semanticsLabel: provider.isSearching
+                            ? 'Searching products'
+                            : 'Loading products',
+                      ),
+                    ),
+                    ProductLoadState.loaded ||
+                    ProductLoadState.error => RefreshIndicator(
+                      onRefresh: _refreshProducts,
+                      child: provider.products.isEmpty
+                          ? _buildPlaceholder(provider)
+                          : _buildList(provider),
+                    ),
+                  },
+                ),
+              ],
             ),
           ),
-          ProductLoadState.loaded || ProductLoadState.error => Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: RefreshIndicator(
-                onRefresh: _refreshProducts,
-                child: provider.products.isEmpty
-                    ? _buildPlaceholder(provider)
-                    : _buildList(provider),
-              ),
-            ),
-          ),
-        },
+        ),
       ),
     );
   }
@@ -110,7 +125,11 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text('Could not load products.'),
+                        Text(
+                          provider.isSearching
+                              ? 'Could not search products.'
+                              : 'Could not load products.',
+                        ),
                         const SizedBox(height: 8),
                         TextButton(
                           onPressed: provider.retry,
@@ -119,7 +138,11 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
                       ],
                     ),
                   )
-                : const Text('No products available.'),
+                : Text(
+                    provider.isSearching
+                        ? 'No products match your search.'
+                        : 'No products available.',
+                  ),
           ),
         ),
       ],
@@ -154,7 +177,9 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
           ],
         ),
       ),
-      ProductPaginationState.idle || ProductPaginationState.complete => null,
+      ProductPaginationState.idle ||
+      ProductPaginationState.complete ||
+      ProductPaginationState.cancelled => null,
     };
 
     return ListView.builder(
