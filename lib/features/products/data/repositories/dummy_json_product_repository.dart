@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../domain/product.dart';
+import '../../domain/product_page.dart';
 import '../../domain/product_repository.dart';
 import '../data_sources/product_service.dart';
 
@@ -17,7 +18,7 @@ class DummyJsonProductRepository implements ProductRepository {
     );
   }
 
-  Future<List<Product>> _loadProducts({
+  Future<ProductPage> _loadProducts({
     required int limit,
     required int skip,
     required CancelToken cancelToken,
@@ -28,8 +29,9 @@ class DummyJsonProductRepository implements ProductRepository {
       cancelToken: cancelToken,
     );
 
-    return List.unmodifiable(
-      response.products.map(
+    return ProductPage(
+      total: response.total,
+      products: response.products.map(
         (product) => Product(
           id: product.id,
           title: product.title,

@@ -1,9 +1,6 @@
-import 'product.dart';
+import 'product_page.dart';
 
-typedef ProductRequest = ({
-  Future<List<Product>> result,
-  void Function() cancel,
-});
+typedef ProductRequest = ({Future<ProductPage> result, void Function() cancel});
 
 abstract interface class ProductRepository {
   ProductRequest getProducts({required int limit, required int skip});

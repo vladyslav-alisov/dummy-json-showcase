@@ -11,64 +11,117 @@ class ProductListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ChangeNotifierProvider<ProductProvider>(
+      create: (_) => getIt<ProductProvider>(),
+      child: const _ProductListScreenBody(),
+    );
+  }
+}
+
+class _ProductListScreenBody extends StatefulWidget {
+  const _ProductListScreenBody();
+
+  @override
+  State<_ProductListScreenBody> createState() => _ProductListScreenBodyState();
+}
+
+class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
+  static const _loadMoreThreshold = 300.0;
+
+  final _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_loadMoreNearEnd);
+  }
+
+  void _loadMoreNearEnd() {
+    if (!mounted || !_scrollController.hasClients) return;
+
+    final position = _scrollController.position;
+    if (position.hasContentDimensions && position.extentAfter <= _loadMoreThreshold) {
+      context.read<ProductProvider>().loadMore();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<ProductProvider>();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Products'),
-        actions: [
-          TextButton(
-            onPressed: context.read<AuthProvider>().logout,
-            child: const Text('Log out'),
-          ),
-        ],
+        actions: [TextButton(onPressed: context.read<AuthProvider>().logout, child: const Text('Log out'))],
       ),
-      body: ChangeNotifierProvider<ProductProvider>(
-        create: (_) => getIt<ProductProvider>(),
-        builder: (context, _) {
-          final provider = context.watch<ProductProvider>();
-          final products = provider.products;
-
-          return SafeArea(
-            top: false,
-            child: switch (provider.state) {
-              ProductLoadState.loading => const Center(
-                child: CircularProgressIndicator(
-                  semanticsLabel: 'Loading products',
-                ),
+      body: SafeArea(
+        child: switch (provider.state) {
+          ProductLoadState.loading => const Center(
+            child: CircularProgressIndicator(semanticsLabel: 'Loading products'),
+          ),
+          ProductLoadState.error => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Could not load products.'),
+                  const SizedBox(height: 8),
+                  TextButton(onPressed: provider.retry, child: const Text('Try again')),
+                ],
               ),
-              ProductLoadState.error => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Could not load products.'),
-                      const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: provider.retry,
-                        child: const Text('Try again'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              ProductLoadState.loaded when products.isEmpty => const Center(
-                child: Text('No products available.'),
-              ),
-              ProductLoadState.loaded => Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    itemCount: products.length,
-                    itemBuilder: (context, index) =>
-                        ProductListItem(product: products[index]),
-                  ),
-                ),
-              ),
-            },
-          );
+            ),
+          ),
+          ProductLoadState.loaded when provider.products.isEmpty => const Center(child: Text('No products available.')),
+          ProductLoadState.loaded => _buildList(provider),
         },
       ),
     );
+  }
+
+  Widget _buildList(ProductProvider provider) {
+    final products = provider.products;
+    if (provider.paginationState == ProductPaginationState.idle) {
+      // A page can leave the list near the bottom without another scroll event.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loadMoreNearEnd());
+    }
+
+    final footer = switch (provider.paginationState) {
+      ProductPaginationState.loading => const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(child: CircularProgressIndicator(semanticsLabel: 'Loading more products')),
+      ),
+      ProductPaginationState.error => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            const Text('Could not load more products.'),
+            TextButton(onPressed: provider.retryPagination, child: const Text('Try again')),
+          ],
+        ),
+      ),
+      ProductPaginationState.idle || ProductPaginationState.complete => null,
+    };
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: ListView.builder(
+          controller: _scrollController,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          itemCount: products.length + (footer == null ? 0 : 1),
+          itemBuilder: (context, index) {
+            if (index == products.length) return footer;
+            return ProductListItem(product: products[index]);
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 }
