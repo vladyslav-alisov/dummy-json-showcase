@@ -30,6 +30,7 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
   static const _loadMoreThreshold = 300.0;
 
   final _scrollController = ScrollController(keepScrollOffset: false);
+  final _refreshIndicatorKey = GlobalKey<RefreshIndicatorState>();
 
   @override
   void initState() {
@@ -44,19 +45,6 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
     if (position.hasContentDimensions &&
         position.extentAfter <= _loadMoreThreshold) {
       context.read<ProductProvider>().loadMore();
-    }
-  }
-
-  Future<void> _refreshProducts() async {
-    try {
-      await context.read<ProductProvider>().refresh();
-    } on Exception {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('Could not refresh products.')),
-        );
     }
   }
 
@@ -85,6 +73,21 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   child: ProductSearchField(onChanged: provider.updateQuery),
                 ),
+                if (provider.refreshState == ProductRefreshState.error)
+                  MaterialBanner(
+                    content: Text(
+                      provider.isSearching
+                          ? 'Could not refresh search results.'
+                          : 'Could not refresh products.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () =>
+                            _refreshIndicatorKey.currentState?.show(),
+                        child: const Text('Try again'),
+                      ),
+                    ],
+                  ),
                 Expanded(
                   child: switch (provider.state) {
                     ProductLoadState.loading => Center(
@@ -96,7 +99,8 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
                     ),
                     ProductLoadState.loaded ||
                     ProductLoadState.error => RefreshIndicator(
-                      onRefresh: _refreshProducts,
+                      key: _refreshIndicatorKey,
+                      onRefresh: provider.refresh,
                       child: provider.products.isEmpty
                           ? _buildPlaceholder(provider)
                           : _buildList(provider),
@@ -171,7 +175,9 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
           children: [
             const Text('Could not load more products.'),
             TextButton(
-              onPressed: provider.retryPagination,
+              onPressed: provider.refreshState == ProductRefreshState.loading
+                  ? null
+                  : provider.retryPagination,
               child: const Text('Try again'),
             ),
           ],
