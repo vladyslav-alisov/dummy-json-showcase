@@ -40,8 +40,22 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
     if (!mounted || !_scrollController.hasClients) return;
 
     final position = _scrollController.position;
-    if (position.hasContentDimensions && position.extentAfter <= _loadMoreThreshold) {
+    if (position.hasContentDimensions &&
+        position.extentAfter <= _loadMoreThreshold) {
       context.read<ProductProvider>().loadMore();
+    }
+  }
+
+  Future<void> _refreshProducts() async {
+    try {
+      await context.read<ProductProvider>().refresh();
+    } on Exception {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Could not refresh products.')),
+        );
     }
   }
 
@@ -52,30 +66,63 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Products'),
-        actions: [TextButton(onPressed: context.read<AuthProvider>().logout, child: const Text('Log out'))],
+        actions: [
+          TextButton(
+            onPressed: context.read<AuthProvider>().logout,
+            child: const Text('Log out'),
+          ),
+        ],
       ),
       body: SafeArea(
         child: switch (provider.state) {
           ProductLoadState.loading => const Center(
-            child: CircularProgressIndicator(semanticsLabel: 'Loading products'),
+            child: CircularProgressIndicator(
+              semanticsLabel: 'Loading products',
+            ),
           ),
-          ProductLoadState.error => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Could not load products.'),
-                  const SizedBox(height: 8),
-                  TextButton(onPressed: provider.retry, child: const Text('Try again')),
-                ],
+          ProductLoadState.loaded || ProductLoadState.error => Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: RefreshIndicator(
+                onRefresh: _refreshProducts,
+                child: provider.products.isEmpty
+                    ? _buildPlaceholder(provider)
+                    : _buildList(provider),
               ),
             ),
           ),
-          ProductLoadState.loaded when provider.products.isEmpty => const Center(child: Text('No products available.')),
-          ProductLoadState.loaded => _buildList(provider),
         },
       ),
+    );
+  }
+
+  Widget _buildPlaceholder(ProductProvider provider) {
+    return CustomScrollView(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: provider.state == ProductLoadState.error
+                ? Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Could not load products.'),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: provider.retry,
+                          child: const Text('Try again'),
+                        ),
+                      ],
+                    ),
+                  )
+                : const Text('No products available.'),
+          ),
+        ),
+      ],
     );
   }
 
@@ -89,33 +136,36 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
     final footer = switch (provider.paginationState) {
       ProductPaginationState.loading => const Padding(
         padding: EdgeInsets.all(16),
-        child: Center(child: CircularProgressIndicator(semanticsLabel: 'Loading more products')),
+        child: Center(
+          child: CircularProgressIndicator(
+            semanticsLabel: 'Loading more products',
+          ),
+        ),
       ),
       ProductPaginationState.error => Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             const Text('Could not load more products.'),
-            TextButton(onPressed: provider.retryPagination, child: const Text('Try again')),
+            TextButton(
+              onPressed: provider.retryPagination,
+              child: const Text('Try again'),
+            ),
           ],
         ),
       ),
       ProductPaginationState.idle || ProductPaginationState.complete => null,
     };
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: ListView.builder(
-          controller: _scrollController,
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          itemCount: products.length + (footer == null ? 0 : 1),
-          itemBuilder: (context, index) {
-            if (index == products.length) return footer;
-            return ProductListItem(product: products[index]);
-          },
-        ),
-      ),
+    return ListView.builder(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      itemCount: products.length + (footer == null ? 0 : 1),
+      itemBuilder: (context, index) {
+        if (index == products.length) return footer;
+        return ProductListItem(product: products[index]);
+      },
     );
   }
 
