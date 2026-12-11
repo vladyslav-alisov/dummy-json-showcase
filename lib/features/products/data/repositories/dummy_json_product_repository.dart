@@ -5,6 +5,7 @@ import '../../domain/product.dart';
 import '../../domain/product_page.dart';
 import '../../domain/product_repository.dart';
 import '../data_sources/product_service.dart';
+import '../models/product.dart' as model;
 import '../models/products_response.dart';
 
 class DummyJsonProductRepository implements ProductRepository {
@@ -19,6 +20,12 @@ class DummyJsonProductRepository implements ProductRepository {
         cancelToken: cancelToken,
       ),
     );
+  }
+
+  @override
+  Future<Product> getProductById(int id) async {
+    final product = await _fetch(() => _service.getProductById(id));
+    return _toProduct(product);
   }
 
   @override
@@ -42,42 +49,56 @@ class DummyJsonProductRepository implements ProductRepository {
   ) {
     final cancelToken = CancelToken();
     return (
-      result: _loadProducts(fetch, cancelToken),
+      result: _loadProducts(() => fetch(cancelToken)),
       cancel: cancelToken.cancel,
     );
   }
 
   Future<ProductPage> _loadProducts(
-    Future<ProductsResponse> Function(CancelToken) fetch,
-    CancelToken cancelToken,
+    Future<ProductsResponse> Function() fetch,
   ) async {
-    final ProductsResponse response;
+    final response = await _fetch(fetch);
+    return ProductPage(
+      total: response.total,
+      products: response.products.map(_toProduct),
+    );
+  }
+
+  Future<T> _fetch<T>(Future<T> Function() fetch) async {
     try {
-      response = await fetch(cancelToken);
+      return await fetch();
     } on DioException catch (error) {
       if (error.type == DioExceptionType.cancel) {
         throw const ProductRequestCancelled();
       }
       rethrow;
     }
+  }
 
-    return ProductPage(
-      total: response.total,
-      products: response.products.map(
-        (product) => Product(
-          id: product.id,
-          title: product.title,
-          description: product.description,
-          category: product.category,
-          price: product.price,
-          discountPercentage: product.discountPercentage,
-          rating: product.rating,
-          stock: product.stock,
-          brand: product.brand,
-          thumbnail: product.thumbnail,
-          images: product.images,
-        ),
-      ),
+  Product _toProduct(model.Product product) {
+    return Product(
+      id: product.id,
+      title: product.title,
+      description: product.description,
+      category: product.category,
+      price: product.price,
+      discountPercentage: product.discountPercentage,
+      rating: product.rating,
+      stock: product.stock,
+      brand: product.brand,
+      thumbnail: product.thumbnail,
+      images: product.images,
+      tags: product.tags ?? const [],
+      sku: product.sku,
+      weight: product.weight,
+      dimensions: product.dimensions,
+      warrantyInformation: product.warrantyInformation,
+      shippingInformation: product.shippingInformation,
+      availabilityStatus: product.availabilityStatus,
+      reviews: product.reviews ?? const [],
+      returnPolicy: product.returnPolicy,
+      minimumOrderQuantity: product.minimumOrderQuantity,
+      meta: product.meta,
     );
   }
 }

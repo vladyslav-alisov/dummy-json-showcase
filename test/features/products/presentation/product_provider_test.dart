@@ -89,6 +89,9 @@ class _ControlledProductRepository implements ProductRepository {
   final searches = <_PendingSearch>[];
 
   @override
+  Future<Product> getProductById(int id) async => throw UnimplementedError();
+
+  @override
   ProductRequest getProducts({required int limit, required int skip}) {
     return (
       result: Future.value(ProductPage(products: [], total: 0)),
