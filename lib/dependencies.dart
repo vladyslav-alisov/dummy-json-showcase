@@ -10,6 +10,7 @@ import 'features/auth/data/data_sources/token_storage_service.dart';
 import 'features/auth/data/repositories/dummy_json_auth_repository.dart';
 import 'features/auth/domain/auth_repository.dart';
 import 'features/auth/presentation/auth_provider.dart';
+import 'features/products/data/data_sources/product_service.dart';
 
 final getIt = GetIt.instance;
 
@@ -37,5 +38,6 @@ Future<void> configureDependencies() async {
   );
   getIt.registerLazySingleton<TokenStorageService>(TokenStorageService.new);
   getIt.registerLazySingleton<AuthRepository>(DummyJsonAuthRepository.new);
+  getIt.registerLazySingleton<ProductService>(ProductService.new);
   getIt.registerFactory<AuthProvider>(AuthProvider.new);
 }
