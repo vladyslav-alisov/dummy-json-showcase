@@ -4,14 +4,13 @@ A Flutter app using [DummyJSON](https://dummyjson.com/docs) with authentication,
 
 ## Getting started
 
+This project uses Flutter `3.47.7` (stable) with Dart `3.13.5`.
+
 ```bash
+cp assets/config/.env.default assets/config/.env
 flutter pub get
 flutter run
 ```
-
-The app uses `https://dummyjson.com` by default, even when both env files are absent. To use a different API URL, copy `assets/config/.env.default` to `assets/config/.env` and edit `API_BASE_URL`. If you already have a project-root `.env` override, move it to `assets/config/.env`.
-
-Test credentials: `emilys` / `emilyspass`
 
 Run tests:
 
@@ -49,7 +48,7 @@ The three main test scenarios are token refresh, search race conditions and fail
 
 ## What I would do next
 
-- Expand automated test coverage, particularly for concurrent token refresh, session restoration and pagination.
+- Expand automated test coverage.
 - Add widget and integration tests.
 - Improve UI design and accessibility.
 - Set up CI for formatting, static analysis and tests.
