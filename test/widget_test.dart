@@ -31,15 +31,12 @@ void main() {
   });
 }
 
-class _PendingAuthRepository implements AuthRepository {
+class _PendingAuthRepository extends Fake implements AuthRepository {
   final session = Completer<bool>();
 
   @override
-  Future<bool> restoreSession() => session.future;
+  Stream<void> get sessionInvalidations => const Stream.empty();
 
   @override
-  Future<SignInResult> signIn({
-    required String username,
-    required String password,
-  }) async => SignInResult.unavailable;
+  Future<bool> restoreSession() => session.future;
 }

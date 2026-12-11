@@ -4,6 +4,7 @@ import 'package:get_it/get_it.dart';
 
 import 'core/network/dio_client.dart';
 import 'features/auth/data/data_sources/auth_api_service.dart';
+import 'features/auth/data/data_sources/auth_interceptor.dart';
 import 'features/auth/data/data_sources/token_storage_service.dart';
 import 'features/auth/data/repositories/dummy_json_auth_repository.dart';
 import 'features/auth/domain/auth_repository.dart';
@@ -14,6 +15,13 @@ final getIt = GetIt.instance;
 void configureDependencies() {
   getIt.registerLazySingleton<Dio>(
     createDioClient,
+    instanceName: authDioInstanceName,
+    dispose: (dio) => dio.close(force: true),
+  );
+  getIt.registerLazySingleton<AuthInterceptor>(AuthInterceptor.new);
+  getIt.registerLazySingleton<Dio>(
+    () => createDioClient()..interceptors.add(getIt<AuthInterceptor>()),
+    instanceName: authenticatedDioInstanceName,
     dispose: (dio) => dio.close(force: true),
   );
   getIt.registerLazySingleton<AuthApiService>(AuthApiService.new);

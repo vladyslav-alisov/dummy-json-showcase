@@ -9,12 +9,17 @@ enum AuthState { initializing, authenticated, unauthenticated }
 
 class AuthProvider extends ChangeNotifier {
   AuthProvider() {
+    _sessionInvalidations = _repository.sessionInvalidations.listen(
+      (_) => _onSessionInvalidated(),
+    );
     unawaited(_restoreSession());
   }
 
   final AuthRepository _repository = GetIt.instance<AuthRepository>();
+  late final StreamSubscription<void> _sessionInvalidations;
 
   AuthState _state = AuthState.initializing;
+  int _sessionRevision = 0;
   bool _isSubmitting = false;
   bool _disposed = false;
   String? _errorMessage;
@@ -24,13 +29,22 @@ class AuthProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   Future<void> _restoreSession() async {
+    var hasSession = false;
     try {
-      final hasSession = await _repository.restoreSession();
-      _state = hasSession ? AuthState.authenticated : AuthState.unauthenticated;
+      hasSession = await _repository.restoreSession();
     } on Exception {
-      _state = AuthState.unauthenticated;
+      // Show sign-in quietly if storage is unavailable.
     }
-    if (!_disposed) notifyListeners();
+    if (_disposed || _state != AuthState.initializing) return;
+    _state = hasSession ? AuthState.authenticated : AuthState.unauthenticated;
+    notifyListeners();
+  }
+
+  void _onSessionInvalidated() {
+    _sessionRevision++;
+    _state = AuthState.unauthenticated;
+    _errorMessage = null;
+    notifyListeners();
   }
 
   static String? validateUsername(String? value) {
@@ -61,6 +75,7 @@ class AuthProvider extends ChangeNotifier {
 
     _isSubmitting = true;
     _errorMessage = null;
+    final sessionRevision = _sessionRevision;
     notifyListeners();
 
     try {
@@ -68,6 +83,7 @@ class AuthProvider extends ChangeNotifier {
         username: username.trim(),
         password: password,
       );
+      if (_sessionRevision != sessionRevision) return;
       if (result == SignInResult.success) _state = AuthState.authenticated;
       _errorMessage = switch (result) {
         SignInResult.success => null,
@@ -80,7 +96,9 @@ class AuthProvider extends ChangeNotifier {
           'Could not save your session. Please try again.',
       };
     } on Exception {
-      _errorMessage = 'Could not sign in. Please try again.';
+      if (_sessionRevision == sessionRevision) {
+        _errorMessage = 'Could not sign in. Please try again.';
+      }
     } finally {
       _isSubmitting = false;
       if (!_disposed) notifyListeners();
@@ -90,6 +108,7 @@ class AuthProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_sessionInvalidations.cancel());
     super.dispose();
   }
 }

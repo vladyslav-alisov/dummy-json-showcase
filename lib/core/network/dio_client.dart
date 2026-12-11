@@ -1,9 +1,13 @@
 import 'package:dio/dio.dart';
 
+const authDioInstanceName = 'auth';
+const authenticatedDioInstanceName = 'authenticated';
+const dummyJsonBaseUrl = 'https://dummyjson.com';
+
 Dio createDioClient() {
   return Dio(
     BaseOptions(
-      baseUrl: 'https://dummyjson.com',
+      baseUrl: dummyJsonBaseUrl,
       connectTimeout: const Duration(seconds: 10),
       sendTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 10),

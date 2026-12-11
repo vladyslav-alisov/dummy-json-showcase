@@ -1,13 +1,14 @@
 import 'package:dio/dio.dart';
 import 'package:get_it/get_it.dart';
 
+import '../../../../core/network/dio_client.dart';
 import '../models/auth_tokens_response.dart';
 import '../models/login_request.dart';
 import '../models/refresh_tokens_request.dart';
 import 'auth_api_exception.dart';
 
 class AuthApiService {
-  final Dio _dio = GetIt.instance<Dio>();
+  final Dio _dio = GetIt.instance<Dio>(instanceName: authDioInstanceName);
 
   Future<AuthTokensResponse> login(LoginRequest request) {
     return _post('/auth/login', request.toJson());
