@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../dependencies.dart';
 import '../../auth/presentation/auth_provider.dart';
+import 'product_detail_screen.dart';
 import 'product_list_screen/product_list_item.dart';
 import 'product_list_screen/product_search_field.dart';
 import 'product_provider.dart';
@@ -195,7 +196,18 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
       itemCount: products.length + (footer == null ? 0 : 1),
       itemBuilder: (context, index) {
         if (index == products.length) return footer;
-        return ProductListItem(product: products[index]);
+        final product = products[index];
+        return ProductListItem(
+          product: product,
+          onTap: () {
+            FocusScope.of(context).unfocus();
+            Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => ProductDetailScreen(productId: product.id),
+              ),
+            );
+          },
+        );
       },
     );
   }
