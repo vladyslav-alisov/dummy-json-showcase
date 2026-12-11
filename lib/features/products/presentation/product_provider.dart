@@ -21,7 +21,10 @@ class ProductProvider extends ChangeNotifier {
   static const _searchDebounce = Duration(milliseconds: 300);
 
   final _repository = GetIt.instance<ProductRepository>();
-  final _productIds = <int>{};
+  // Retain server order so rollback can reveal a product in the current list.
+  final _loadedProductsById = <int, Product>{};
+  final _deletedProductIds = <int>{};
+  final _deletingProductIds = <int>{};
   Timer? _searchTimer;
   void Function()? _cancelLoad;
   bool _disposed = false;
@@ -52,7 +55,7 @@ class ProductProvider extends ChangeNotifier {
     _query = query;
     _refreshState = ProductRefreshState.idle;
     _nextSkip = 0;
-    _productIds.clear();
+    _loadedProductsById.clear();
     _products = const [];
     _state = ProductLoadState.loading;
     _paginationState = ProductPaginationState.idle;
@@ -97,6 +100,37 @@ class ProductProvider extends ChangeNotifier {
     await _loadProducts(refreshing: _state == ProductLoadState.loaded);
   }
 
+  bool isDeletingProduct(int id) => _deletingProductIds.contains(id);
+
+  Future<void> deleteProduct(int id) async {
+    if (_disposed || !_deletedProductIds.add(id)) return;
+
+    _deletingProductIds.add(id);
+    _updateVisibleProducts();
+    notifyListeners();
+
+    try {
+      await _repository.deleteProduct(id);
+    } catch (_) {
+      _deletedProductIds.remove(id);
+      if (!_disposed) _updateVisibleProducts();
+      rethrow;
+    } finally {
+      _deletingProductIds.remove(id);
+      if (!_disposed) notifyListeners();
+    }
+
+    if (_products.isEmpty) loadMore();
+  }
+
+  void _updateVisibleProducts() {
+    _products = List.unmodifiable(
+      _loadedProductsById.values.where(
+        (product) => !_deletedProductIds.contains(product.id),
+      ),
+    );
+  }
+
   bool _isCurrentRequest(int version) =>
       !_disposed && version == _requestVersion;
 
@@ -109,7 +143,7 @@ class ProductProvider extends ChangeNotifier {
   Future<void> _loadProducts({bool refreshing = false}) async {
     final version = ++_requestVersion;
     final isPagination = !refreshing && _state == ProductLoadState.loaded;
-    final skip = isPagination ? _nextSkip : 0;
+    var skip = isPagination ? _nextSkip : 0;
 
     if (refreshing) {
       _refreshState = ProductRefreshState.loading;
@@ -124,29 +158,41 @@ class ProductProvider extends ChangeNotifier {
     }
 
     try {
-      final request = isSearching
-          ? _repository.searchProducts(
-              query: _query,
-              limit: _pageSize,
-              skip: skip,
-            )
-          : _repository.getProducts(limit: _pageSize, skip: skip);
-      _cancelLoad = request.cancel;
-      notifyListeners();
-      final page = await request.result;
-      if (!_isCurrentRequest(version)) return;
-      if (page.products.isEmpty && skip < page.total) {
-        throw const FormatException('Empty product page before the total.');
-      }
+      final receivedProducts = <Product>[];
+      int total;
+      // Fetch through hidden pages when no visible products can be scrolled.
+      do {
+        final request = isSearching
+            ? _repository.searchProducts(
+                query: _query,
+                limit: _pageSize,
+                skip: skip,
+              )
+            : _repository.getProducts(limit: _pageSize, skip: skip);
+        _cancelLoad = request.cancel;
+        notifyListeners();
+        final page = await request.result;
+        if (!_isCurrentRequest(version)) return;
+        if (page.products.isEmpty && skip < page.total) {
+          throw const FormatException('Empty product page before the total.');
+        }
 
-      if (!isPagination) _productIds.clear();
-      _products = List.unmodifiable([
-        if (isPagination) ..._products,
-        for (final product in page.products)
-          if (_productIds.add(product.id)) product,
-      ]);
-      _nextSkip = skip + page.products.length;
-      _paginationState = _nextSkip < page.total
+        receivedProducts.addAll(page.products);
+        skip += page.products.length;
+        total = page.total;
+      } while (skip < total &&
+          (!isPagination || _products.isEmpty) &&
+          receivedProducts.every(
+            (product) => _deletedProductIds.contains(product.id),
+          ));
+
+      if (!isPagination) _loadedProductsById.clear();
+      for (final product in receivedProducts) {
+        _loadedProductsById.putIfAbsent(product.id, () => product);
+      }
+      _updateVisibleProducts();
+      _nextSkip = skip;
+      _paginationState = _nextSkip < total
           ? ProductPaginationState.idle
           : ProductPaginationState.complete;
       _state = ProductLoadState.loaded;
