@@ -49,6 +49,27 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
     }
   }
 
+  Future<void> _openProduct(int id) async {
+    FocusScope.of(context).unfocus();
+    final provider = context.read<ProductProvider>();
+    final deleted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => ChangeNotifierProvider<ProductProvider>.value(
+          value: provider,
+          child: ProductDetailScreen(productId: id),
+        ),
+      ),
+    );
+
+    if (!mounted ||
+        deleted != true ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Product deleted.')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ProductProvider>();
@@ -199,14 +220,7 @@ class _ProductListScreenBodyState extends State<_ProductListScreenBody> {
         final product = products[index];
         return ProductListItem(
           product: product,
-          onTap: () {
-            FocusScope.of(context).unfocus();
-            Navigator.of(context).push<void>(
-              MaterialPageRoute<void>(
-                builder: (_) => ProductDetailScreen(productId: product.id),
-              ),
-            );
-          },
+          onTap: () => _openProduct(product.id),
         );
       },
     );
