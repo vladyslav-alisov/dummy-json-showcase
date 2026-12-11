@@ -9,6 +9,7 @@ import 'package:dummy_json_showcase/features/products/domain/product_repository.
 import 'package:dummy_json_showcase/features/products/presentation/product_provider.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late _ControlledProductRepository repository;
 
   setUp(() async {
@@ -83,21 +84,76 @@ void main() {
       }
     },
   );
+
+  test(
+    'A failed deletion restores the product in order and allows a retry',
+    () async {
+      final camera = _product(1, 'Camera');
+      final lens = _product(2, 'Lens');
+      final tripod = _product(3, 'Tripod');
+      final products = [camera, lens, tripod];
+      repository.initialProducts = products;
+
+      final provider = getIt<ProductProvider>();
+      addTearDown(provider.dispose);
+      final initialLoad = Completer<void>();
+      void onInitialLoad() {
+        if (provider.state == ProductLoadState.loading) return;
+        provider.removeListener(onInitialLoad);
+        initialLoad.complete();
+      }
+
+      provider.addListener(onInitialLoad);
+      await initialLoad.future;
+      expect(provider.products, orderedEquals(products));
+
+      final deletion = provider.deleteProduct(lens.id);
+      expect(provider.products, orderedEquals([camera, tripod]));
+      expect(provider.isDeletingProduct(lens.id), isTrue);
+
+      final request = repository.deletions.single;
+      expect(request.id, lens.id);
+      final failure = Exception('Product deletion failed');
+      final deletionFailed = expectLater(deletion, throwsA(same(failure)));
+      request.response.completeError(failure);
+      await deletionFailed;
+
+      expect(provider.products, orderedEquals(products));
+      expect(provider.isDeletingProduct(lens.id), isFalse);
+
+      await provider.refresh();
+      expect(provider.products, orderedEquals(products));
+
+      final retry = provider.deleteProduct(lens.id);
+      expect(repository.deletions, hasLength(2));
+      expect(repository.deletions.last.id, lens.id);
+      repository.deletions.last.response.complete();
+      await retry;
+    },
+  );
 }
 
 class _ControlledProductRepository implements ProductRepository {
+  List<Product> initialProducts = const [];
   final searches = <_PendingSearch>[];
+  final deletions = <({int id, Completer<void> response})>[];
 
   @override
   Future<Product> getProductById(int id) async => throw UnimplementedError();
 
   @override
-  Future<void> deleteProduct(int id) async => throw UnimplementedError();
+  Future<void> deleteProduct(int id) {
+    final response = Completer<void>();
+    deletions.add((id: id, response: response));
+    return response.future;
+  }
 
   @override
   ProductRequest getProducts({required int limit, required int skip}) {
     return (
-      result: Future.value(ProductPage(products: [], total: 0)),
+      result: Future.value(
+        ProductPage(products: initialProducts, total: initialProducts.length),
+      ),
       cancel: () {},
     );
   }
