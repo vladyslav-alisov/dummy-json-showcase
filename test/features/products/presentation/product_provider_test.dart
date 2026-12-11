@@ -92,6 +92,9 @@ class _ControlledProductRepository implements ProductRepository {
   Future<Product> getProductById(int id) async => throw UnimplementedError();
 
   @override
+  Future<void> deleteProduct(int id) async => throw UnimplementedError();
+
+  @override
   ProductRequest getProducts({required int limit, required int skip}) {
     return (
       result: Future.value(ProductPage(products: [], total: 0)),

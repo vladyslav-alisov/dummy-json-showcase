@@ -17,4 +17,6 @@ abstract interface class ProductRepository {
     required int limit,
     required int skip,
   });
+
+  Future<void> deleteProduct(int id);
 }

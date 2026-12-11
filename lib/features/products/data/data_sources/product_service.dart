@@ -41,6 +41,10 @@ class ProductService {
     );
   }
 
+  Future<void> deleteProduct(int id) async {
+    await _dio.delete<void>('/auth/products/$id');
+  }
+
   Future<T> _get<T>(
     String path,
     T Function(Object?) fromJson, {

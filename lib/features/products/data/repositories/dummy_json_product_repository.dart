@@ -24,7 +24,7 @@ class DummyJsonProductRepository implements ProductRepository {
 
   @override
   Future<Product> getProductById(int id) async {
-    final product = await _fetch(() => _service.getProductById(id));
+    final product = await _sendRequest(() => _service.getProductById(id));
     return _toProduct(product);
   }
 
@@ -44,6 +44,11 @@ class DummyJsonProductRepository implements ProductRepository {
     );
   }
 
+  @override
+  Future<void> deleteProduct(int id) {
+    return _sendRequest(() => _service.deleteProduct(id));
+  }
+
   ProductRequest _request(
     Future<ProductsResponse> Function(CancelToken) fetch,
   ) {
@@ -57,16 +62,16 @@ class DummyJsonProductRepository implements ProductRepository {
   Future<ProductPage> _loadProducts(
     Future<ProductsResponse> Function() fetch,
   ) async {
-    final response = await _fetch(fetch);
+    final response = await _sendRequest(fetch);
     return ProductPage(
       total: response.total,
       products: response.products.map(_toProduct),
     );
   }
 
-  Future<T> _fetch<T>(Future<T> Function() fetch) async {
+  Future<T> _sendRequest<T>(Future<T> Function() send) async {
     try {
-      return await fetch();
+      return await send();
     } on DioException catch (error) {
       if (error.type == DioExceptionType.cancel) {
         throw const ProductRequestCancelled();
