@@ -13,7 +13,7 @@ class LoginRequest {
     return {
       'username': username,
       'password': password,
-      if (expiresInMins case final minutes?) 'expiresInMins': minutes,
+      'expiresInMins': ?expiresInMins,
     };
   }
 }

@@ -10,7 +10,8 @@ class AuthTokensResponse {
         'accessToken': final String accessToken,
         'refreshToken': final String refreshToken,
       }
-          when accessToken.isNotEmpty && refreshToken.isNotEmpty =>
+          when accessToken.trim().isNotEmpty &&
+              refreshToken.trim().isNotEmpty =>
         AuthTokensResponse._(
           accessToken: accessToken,
           refreshToken: refreshToken,
@@ -23,4 +24,8 @@ class AuthTokensResponse {
 
   final String accessToken;
   final String refreshToken;
+
+  Map<String, String> toJson() {
+    return {'accessToken': accessToken, 'refreshToken': refreshToken};
+  }
 }

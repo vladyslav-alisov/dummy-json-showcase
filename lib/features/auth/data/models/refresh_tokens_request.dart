@@ -5,9 +5,6 @@ class RefreshTokensRequest {
   final int? expiresInMins;
 
   Map<String, Object> toJson() {
-    return {
-      'refreshToken': refreshToken,
-      if (expiresInMins case final minutes?) 'expiresInMins': minutes,
-    };
+    return {'refreshToken': refreshToken, 'expiresInMins': ?expiresInMins};
   }
 }
