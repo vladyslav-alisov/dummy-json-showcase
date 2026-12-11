@@ -13,6 +13,7 @@ import 'features/auth/presentation/auth_provider.dart';
 import 'features/products/data/data_sources/product_service.dart';
 import 'features/products/data/repositories/dummy_json_product_repository.dart';
 import 'features/products/domain/product_repository.dart';
+import 'features/products/presentation/product_detail_provider.dart';
 import 'features/products/presentation/product_provider.dart';
 
 final getIt = GetIt.instance;
@@ -47,4 +48,5 @@ Future<void> configureDependencies() async {
   );
   getIt.registerFactory<AuthProvider>(AuthProvider.new);
   getIt.registerFactory<ProductProvider>(ProductProvider.new);
+  getIt.registerFactory<ProductDetailProvider>(ProductDetailProvider.new);
 }
