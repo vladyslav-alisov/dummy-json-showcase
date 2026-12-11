@@ -1,18 +1,37 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:get_it/get_it.dart';
 
 import '../domain/auth_repository.dart';
 
-class LoginController extends ChangeNotifier {
-  LoginController(this._repository);
+enum AuthState { initializing, authenticated, unauthenticated }
 
-  final AuthRepository _repository;
+class AuthProvider extends ChangeNotifier {
+  AuthProvider() {
+    unawaited(_restoreSession());
+  }
 
+  final AuthRepository _repository = GetIt.instance<AuthRepository>();
+
+  AuthState _state = AuthState.initializing;
   bool _isSubmitting = false;
   bool _disposed = false;
   String? _errorMessage;
 
+  AuthState get state => _state;
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
+
+  Future<void> _restoreSession() async {
+    try {
+      final hasSession = await _repository.restoreSession();
+      _state = hasSession ? AuthState.authenticated : AuthState.unauthenticated;
+    } on Exception {
+      _state = AuthState.unauthenticated;
+    }
+    if (!_disposed) notifyListeners();
+  }
 
   static String? validateUsername(String? value) {
     return value == null || value.trim().isEmpty
@@ -32,11 +51,13 @@ class LoginController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> submit({
+  Future<void> signIn({
     required String username,
     required String password,
   }) async {
-    if (_isSubmitting) return;
+    if (_disposed || _state != AuthState.unauthenticated || _isSubmitting) {
+      return;
+    }
 
     _isSubmitting = true;
     _errorMessage = null;
@@ -47,9 +68,16 @@ class LoginController extends ChangeNotifier {
         username: username.trim(),
         password: password,
       );
+      if (result == SignInResult.success) _state = AuthState.authenticated;
       _errorMessage = switch (result) {
         SignInResult.success => null,
+        SignInResult.invalidCredentials => 'Incorrect username or password.',
+        SignInResult.connectionError =>
+          'Could not reach the server. Check your connection and try again.',
+        SignInResult.timeout => 'Sign-in timed out. Please try again.',
         SignInResult.unavailable => 'Sign-in is currently unavailable.',
+        SignInResult.storageError =>
+          'Could not save your session. Please try again.',
       };
     } on Exception {
       _errorMessage = 'Could not sign in. Please try again.';

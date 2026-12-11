@@ -25,6 +25,8 @@ Use `get_it` to register and resolve app dependencies. `main()` calls
   dependencies in the factory registration.
 - Resolve a controller once in the widget state that owns it. That state
   disposes the controller when it unmounts.
+- Register app-wide ChangeNotifiers as factories. Resolve them in the owning
+  `ChangeNotifierProvider` so Provider manages disposal.
 - In widget tests that bypass `main()`, configure dependencies before pumping
   the app and reset the locator during teardown.
 
