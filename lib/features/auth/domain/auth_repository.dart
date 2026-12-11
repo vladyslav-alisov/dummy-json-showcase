@@ -13,8 +13,10 @@ typedef AuthRequestSession = ({
   String accessToken,
 });
 
+enum AuthSessionEvent { invalidated, storageCleanupFailed }
+
 abstract interface class AuthRepository {
-  Stream<void> get sessionInvalidations;
+  Stream<AuthSessionEvent> get sessionEvents;
 
   Future<bool> restoreSession();
 
@@ -25,7 +27,7 @@ abstract interface class AuthRepository {
     required int tokenRevision,
   });
 
-  Future<void> invalidateSession();
+  Future<bool> logout();
 
   Future<SignInResult> signIn({
     required String username,

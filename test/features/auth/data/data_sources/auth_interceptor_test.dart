@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dummy_json_showcase/core/network/dio_client.dart';
 import 'package:dummy_json_showcase/dependencies.dart';
+import 'package:dummy_json_showcase/features/auth/data/data_sources/token_storage_exception.dart';
 import 'package:dummy_json_showcase/features/auth/data/data_sources/token_storage_service.dart';
 import 'package:dummy_json_showcase/features/auth/data/models/auth_tokens_response.dart';
 import 'package:dummy_json_showcase/features/auth/domain/auth_repository.dart';
@@ -143,41 +144,94 @@ void main() {
     },
   );
 
+  test('Repeated logout during a refresh write clears the session', () async {
+    final blockedStorage = _BlockedTokenStorage();
+    getIt.pushNewScope(
+      init: (scope) =>
+          scope.registerSingleton<TokenStorageService>(blockedStorage),
+    );
+    authDio.httpClientAdapter = _TestAdapter(
+      (_, _) => _response(200, _updatedTokens),
+    );
+    final dio = getIt<Dio>(instanceName: authenticatedDioInstanceName);
+    var requestCalls = 0;
+    dio.httpClientAdapter = _TestAdapter((_, _) {
+      requestCalls++;
+      return _response(401);
+    });
+    final result = expectLater(
+      dio.get<Object?>('/auth/me'),
+      throwsA(_unauthorized),
+    );
+    await blockedStorage.writeStarted.future;
+
+    final repository = getIt<AuthRepository>();
+    final clearing = repository.logout();
+    final repeatedLogout = repository.logout();
+    expect(await repository.sessionForRequest(), isNull);
+    blockedStorage.releaseWrite.complete();
+    expect(await clearing, isTrue);
+    expect(await repeatedLogout, isTrue);
+    await result;
+
+    expect(await blockedStorage.readTokens(), isNull);
+    expect(await repository.restoreSession(), isFalse);
+    expect(requestCalls, 1);
+  });
+
   test(
-    'Invalidation during a refresh write cannot restore the session',
+    'A login response arriving after logout cannot restore tokens',
     () async {
-      final blockedStorage = _BlockedTokenStorage();
-      getIt.pushNewScope(
-        init: (scope) =>
-            scope.registerSingleton<TokenStorageService>(blockedStorage),
-      );
-      authDio.httpClientAdapter = _TestAdapter(
-        (_, _) => _response(200, _updatedTokens),
-      );
-      final dio = getIt<Dio>(instanceName: authenticatedDioInstanceName);
-      var requestCalls = 0;
-      dio.httpClientAdapter = _TestAdapter((_, _) {
-        requestCalls++;
-        return _response(401);
+      final loginStarted = Completer<void>();
+      final releaseLogin = Completer<void>();
+      authDio.httpClientAdapter = _TestAdapter((request, _) async {
+        expect(request.path, '/auth/login');
+        loginStarted.complete();
+        await releaseLogin.future;
+        return _response(200, _updatedTokens);
       });
-      final result = expectLater(
-        dio.get<Object?>('/auth/me'),
-        throwsA(_unauthorized),
-      );
-      await blockedStorage.writeStarted.future;
-
       final repository = getIt<AuthRepository>();
-      final clearing = repository.invalidateSession();
-      expect(await repository.sessionForRequest(), isNull);
-      blockedStorage.releaseWrite.complete();
-      await clearing;
-      await result;
+      final pendingLogin = repository.signIn(
+        username: 'test-user',
+        password: 'test-password',
+      );
+      await loginStarted.future;
 
-      expect(await blockedStorage.readTokens(), isNull);
-      expect(await repository.restoreSession(), isFalse);
-      expect(requestCalls, 1);
+      expect(await repository.logout(), isTrue);
+      releaseLogin.complete();
+
+      expect(await pendingLogin, isNot(SignInResult.success));
+      expect(await repository.sessionForRequest(), isNull);
+      expect(await storage.readTokens(), isNull);
     },
   );
+
+  test('Secure storage failure still ends the in-memory session', () async {
+    getIt.pushNewScope(
+      init: (scope) =>
+          scope.registerSingleton<TokenStorageService>(_FailingTokenStorage()),
+    );
+    final repository = getIt<AuthRepository>();
+    expect(await repository.restoreSession(), isTrue);
+    final provider = getIt<AuthProvider>();
+    addTearDown(provider.dispose);
+    final restored = Completer<void>();
+    provider.addListener(() {
+      if (!restored.isCompleted && provider.state == AuthState.authenticated) {
+        restored.complete();
+      }
+    });
+    await restored.future;
+
+    await provider.logout();
+
+    expect(await repository.sessionForRequest(), isNull);
+    expect(provider.state, AuthState.unauthenticated);
+    expect(
+      provider.errorMessage,
+      'Could not clear saved sign-in data from this device.',
+    );
+  });
 }
 
 const _originalTokens = {
@@ -244,4 +298,15 @@ class _BlockedTokenStorage extends Fake implements TokenStorageService {
 
   @override
   Future<void> clearTokens() async => _tokens = null;
+}
+
+class _FailingTokenStorage extends Fake implements TokenStorageService {
+  @override
+  Future<AuthTokensResponse?> readTokens() async =>
+      AuthTokensResponse.fromJson(_originalTokens);
+
+  @override
+  Future<void> clearTokens() async {
+    throw const TokenStorageException(TokenStorageOperation.delete);
+  }
 }

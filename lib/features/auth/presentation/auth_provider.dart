@@ -9,14 +9,12 @@ enum AuthState { initializing, authenticated, unauthenticated }
 
 class AuthProvider extends ChangeNotifier {
   AuthProvider() {
-    _sessionInvalidations = _repository.sessionInvalidations.listen(
-      (_) => _onSessionInvalidated(),
-    );
+    _sessionEvents = _repository.sessionEvents.listen(_onSessionEvent);
     unawaited(_restoreSession());
   }
 
   final AuthRepository _repository = GetIt.instance<AuthRepository>();
-  late final StreamSubscription<void> _sessionInvalidations;
+  late final StreamSubscription<AuthSessionEvent> _sessionEvents;
 
   AuthState _state = AuthState.initializing;
   int _sessionRevision = 0;
@@ -40,10 +38,17 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _onSessionInvalidated() {
-    _sessionRevision++;
-    _state = AuthState.unauthenticated;
-    _errorMessage = null;
+  void _onSessionEvent(AuthSessionEvent event) {
+    switch (event) {
+      case AuthSessionEvent.invalidated:
+        _sessionRevision++;
+        _state = AuthState.unauthenticated;
+        _isSubmitting = false;
+        _errorMessage = null;
+      case AuthSessionEvent.storageCleanupFailed:
+        if (_state != AuthState.unauthenticated || _isSubmitting) return;
+        _errorMessage = 'Could not clear saved sign-in data from this device.';
+    }
     notifyListeners();
   }
 
@@ -65,6 +70,11 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> logout() async {
+    if (_disposed) return;
+    await _repository.logout();
+  }
+
   Future<void> signIn({
     required String username,
     required String password,
@@ -76,14 +86,15 @@ class AuthProvider extends ChangeNotifier {
     _isSubmitting = true;
     _errorMessage = null;
     final sessionRevision = _sessionRevision;
-    notifyListeners();
 
     try {
-      final result = await _repository.signIn(
+      final signingIn = _repository.signIn(
         username: username.trim(),
         password: password,
       );
-      if (_sessionRevision != sessionRevision) return;
+      notifyListeners();
+      final result = await signingIn;
+      if (_disposed || _sessionRevision != sessionRevision) return;
       if (result == SignInResult.success) _state = AuthState.authenticated;
       _errorMessage = switch (result) {
         SignInResult.success => null,
@@ -96,19 +107,21 @@ class AuthProvider extends ChangeNotifier {
           'Could not save your session. Please try again.',
       };
     } on Exception {
-      if (_sessionRevision == sessionRevision) {
+      if (!_disposed && _sessionRevision == sessionRevision) {
         _errorMessage = 'Could not sign in. Please try again.';
       }
     } finally {
-      _isSubmitting = false;
-      if (!_disposed) notifyListeners();
+      if (!_disposed && _sessionRevision == sessionRevision) {
+        _isSubmitting = false;
+        notifyListeners();
+      }
     }
   }
 
   @override
   void dispose() {
     _disposed = true;
-    unawaited(_sessionInvalidations.cancel());
+    unawaited(_sessionEvents.cancel());
     super.dispose();
   }
 }

@@ -36,10 +36,14 @@ class TokenStorageService {
   Future<void> updateTokens(AuthTokensResponse tokens) => saveTokens(tokens);
 
   Future<void> clearTokens() {
-    return _runStorageOperation(
-      TokenStorageOperation.delete,
-      () => _storage.delete(key: _tokenPairKey),
-    );
+    return _runStorageOperation(TokenStorageOperation.delete, () async {
+      try {
+        await _storage.delete(key: _tokenPairKey);
+      } catch (_) {
+        // An empty entry still prevents restoration if deletion fails.
+        await _storage.write(key: _tokenPairKey, value: '');
+      }
+    });
   }
 
   Future<T> _runStorageOperation<T>(

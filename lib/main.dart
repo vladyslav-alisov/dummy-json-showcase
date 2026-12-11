@@ -17,13 +17,18 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<AuthProvider>(
       create: (_) => getIt<AuthProvider>(),
-      child: MaterialApp(
-        title: 'DummyJSON Showcase',
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+      child: Selector<AuthProvider, bool>(
+        selector: (_, auth) => auth.state == AuthState.authenticated,
+        builder: (_, isAuthenticated, _) => MaterialApp(
+          // Replace the Navigator when entering or leaving a signed-in session.
+          key: ValueKey(isAuthenticated),
+          title: 'DummyJSON Showcase',
+          theme: ThemeData(
+            useMaterial3: true,
+            colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+          ),
+          home: const AuthGate(),
         ),
-        home: const AuthGate(),
       ),
     );
   }

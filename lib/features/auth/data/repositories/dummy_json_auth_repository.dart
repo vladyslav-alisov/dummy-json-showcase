@@ -18,7 +18,7 @@ class DummyJsonAuthRepository implements AuthRepository, Disposable {
 
   final AuthApiService _authApi = GetIt.instance<AuthApiService>();
   final TokenStorageService _tokenStorage = GetIt.instance<TokenStorageService>();
-  final _sessionInvalidations = StreamController<void>.broadcast(sync: true);
+  final _sessionEvents = StreamController<AuthSessionEvent>.broadcast();
 
   late final Future<void> _initialization;
 
@@ -29,7 +29,7 @@ class DummyJsonAuthRepository implements AuthRepository, Disposable {
   Future<bool>? _refreshInFlight;
 
   @override
-  Stream<void> get sessionInvalidations => _sessionInvalidations.stream;
+  Stream<AuthSessionEvent> get sessionEvents => _sessionEvents.stream;
 
   Future<void> _loadStoredTokens() async {
     final sessionId = _sessionId;
@@ -77,7 +77,7 @@ class DummyJsonAuthRepository implements AuthRepository, Disposable {
       final tokens = await _authApi.refreshTokens(RefreshTokensRequest(refreshToken: refreshToken));
       return await _persistTokens(tokens, sessionId, newSession: false);
     } on Exception {
-      if (_sessionId == sessionId) await invalidateSession();
+      if (_sessionId == sessionId) await logout();
       return false;
     }
   }
@@ -118,14 +118,23 @@ class DummyJsonAuthRepository implements AuthRepository, Disposable {
   }
 
   @override
-  Future<void> invalidateSession() {
-    _sessionId = Object();
+  Future<bool> logout() async {
+    final sessionId = Object();
+    _sessionId = sessionId;
     _tokens = null;
     _refreshInFlight = null;
     // Order deletion after any write already in progress.
     final clearing = _serializeStorageWrite(_tokenStorage.clearTokens);
-    _sessionInvalidations.add(null);
-    return clearing;
+    _sessionEvents.add(AuthSessionEvent.invalidated);
+    try {
+      await clearing;
+      return true;
+    } on TokenStorageException {
+      if (_sessionId == sessionId) {
+        _sessionEvents.add(AuthSessionEvent.storageCleanupFailed);
+      }
+      return false;
+    }
   }
 
   Future<T> _serializeStorageWrite<T>(Future<T> Function() write) {
@@ -139,6 +148,6 @@ class DummyJsonAuthRepository implements AuthRepository, Disposable {
     _sessionId = Object();
     _tokens = null;
     _refreshInFlight = null;
-    return _sessionInvalidations.close();
+    return _sessionEvents.close();
   }
 }
