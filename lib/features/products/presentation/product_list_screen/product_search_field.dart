@@ -22,6 +22,7 @@ class _ProductSearchFieldState extends State<ProductSearchField> {
     return TextField(
       controller: _controller,
       onChanged: widget.onChanged,
+      onTapOutside: (_) => FocusScope.of(context).unfocus(),
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         labelText: 'Search products',
