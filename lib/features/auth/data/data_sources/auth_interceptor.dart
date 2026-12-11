@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:get_it/get_it.dart';
 
+import '../../../../core/config/env_service.dart';
 import '../../../../core/network/dio_client.dart';
 import '../../domain/auth_repository.dart';
 
@@ -9,8 +10,8 @@ class AuthInterceptor extends Interceptor {
   static const _sessionId = 'auth.sessionId';
   static const _tokenRevision = 'auth.tokenRevision';
   static const _retried = 'auth.retried';
-  static final _baseUri = Uri.parse(dummyJsonBaseUrl);
 
+  final _baseUri = GetIt.instance<EnvService>().apiBaseUri;
   final AuthRepository _repository = GetIt.instance<AuthRepository>();
   late final Dio _dio = GetIt.instance<Dio>(
     instanceName: authenticatedDioInstanceName,
@@ -119,10 +120,11 @@ class AuthInterceptor extends Interceptor {
   }
 
   bool _isAuthenticatedEndpoint(Uri uri) {
+    final basePath = _baseUri.path.replaceFirst(RegExp(r'/$'), '');
     return uri.scheme == _baseUri.scheme &&
         uri.host == _baseUri.host &&
         uri.port == _baseUri.port &&
-        uri.path != '/auth/login' &&
-        uri.path != '/auth/refresh';
+        uri.path != '$basePath/auth/login' &&
+        uri.path != '$basePath/auth/refresh';
   }
 }

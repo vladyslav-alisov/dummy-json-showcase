@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get_it/get_it.dart';
 
+import 'core/config/env_service.dart';
 import 'core/network/dio_client.dart';
 import 'features/auth/data/data_sources/auth_api_service.dart';
 import 'features/auth/data/data_sources/auth_interceptor.dart';
@@ -12,7 +13,8 @@ import 'features/auth/presentation/auth_provider.dart';
 
 final getIt = GetIt.instance;
 
-void configureDependencies() {
+Future<void> configureDependencies() async {
+  getIt.registerSingleton<EnvService>(await EnvService.load());
   getIt.registerLazySingleton<Dio>(
     createDioClient,
     instanceName: authDioInstanceName,

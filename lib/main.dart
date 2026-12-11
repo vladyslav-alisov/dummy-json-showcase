@@ -5,8 +5,9 @@ import 'dependencies.dart';
 import 'features/auth/presentation/auth_gate.dart';
 import 'features/auth/presentation/auth_provider.dart';
 
-void main() {
-  configureDependencies();
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await configureDependencies();
   runApp(const MyApp());
 }
 
