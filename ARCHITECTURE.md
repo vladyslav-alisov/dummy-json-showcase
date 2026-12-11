@@ -1,8 +1,14 @@
 Each feature lives under lib/features/<feature>/ and is split into three layers:
-domain/ — pure models, sealed states, value objects, repository interfaces. No Flutter or Riverpod imports.
+domain/ — pure models, sealed states, value objects, repository interfaces. No Flutter imports.
 data/ — concrete services, repositories, and data sources (DB, network, platform). May depend on domain/.
 presentation/ — widgets and controllers that manage UI state, such as ChangeNotifier and Riverpod notifiers. May depend on domain/ and data/.
 Shared cross-feature code goes under lib/core/ (e.g. core/theme).
+
+Organize each feature's data layer into these folders.
+
+- `data_sources/` contains services that access APIs, databases, or platform facilities.
+- `models/` contains request, response, and storage models.
+- `repositories/` contains implementations of domain repository interfaces.
 
 Keep widgets separated into logical files by responsibility. Do not stack a whole feature's unrelated widgets into one large file.
 Organize widget files by hierarchy: sibling widgets live in the same folder; a composite widget made of multiple widgets gets its own folder containing only its direct subwidgets, with deeper folders for nested composites and shared/ only for helpers reused within that group.

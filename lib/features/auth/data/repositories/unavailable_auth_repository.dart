@@ -1,4 +1,4 @@
-import '../domain/auth_repository.dart';
+import '../../domain/auth_repository.dart';
 
 class UnavailableAuthRepository implements AuthRepository {
   const UnavailableAuthRepository();
